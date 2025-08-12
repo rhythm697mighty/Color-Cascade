@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Color Cascade</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    background: #121212;
+    color: #eee;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: 0;
+    padding: 20px;
+    user-select: none;
+  }
+  #game {
+    display: grid;
+    grid-template-columns: repeat(6, 50px);
+    grid-gap: 4px;
+    background: #222;
+    padding: 10px;
+    border-radius: 8px;
+    margin-bottom: 10px;
+  }
+  .block {
+    width: 50px;
+    height: 50px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: transform 0.2s ease;
+  }
+  .block.selected {
+    outline: 3px solid #fff;
+    transform: scale(1.1);
+  }
+  #scoreboard {
+    margin-bottom: 15px;
+  }
+  button {
+    background: #444;
+    color: #eee;
+    border: none;
+    padding: 10px 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 16px;
+  }
+  button:hover {
+    background: #666;
+  }
+  #gameover {
+    font-size: 24px;
+    color: #f33;
+    margin-top: 20px;
+  }
+</style>
+</head>
+<body>
+
+<h1>Color Cascade</h1>
+<div id="scoreboard">Score: 0</div>
+<div id="game"></div>
+<button id="startBtn">Start Game</button>
+<div id="gameover" style="display:none;">Game Over! Refresh to play again.</div>
+
+<script>
+  const cols = 6;
+  const rows = 12;
+  const colors = ['#e63946', '#f1faee', '#a8dadc', '#457b9d', '#ffb703'];
+  const gameDiv = document.getElementById('game');
+  const scoreDiv = document.getElementById('scoreboard');
+  const startBtn = document.getElementById('startBtn');
+  const gameOverDiv = document.getElementById('gameover');
+
+  let grid = []; // 2D array to store blocks
+  let score = 0;
+  let gameInterval;
+  let selectedBlock = null;
+  let gameRunning = false;
+
+  function createGrid() {
+    gameDiv.innerHTML = '';
+    grid = [];
+    for(let r=0; r<rows; r++) {
+      let row = [];
+      for(let c=0; c<cols; c++) {
+        const block = document.createElement('div');
+        block.classList.add('block');
+        block.style.backgroundColor = randomColor();
+        block.dataset.row = r;
+        block.dataset.col = c;
+        block.addEventListener('click', () => selectBlock(r,c));
+        gameDiv.appendChild(block);
+        row.push(block);
+      }
+      grid.push(row);
+    }
+  }
+
+  function randomColor() {
+    return colors[Math.floor(Math.random() * colors.length)];
+  }
+
+  function selectBlock(r,c) {
+    if (!gameRunning) return;
+    const block = grid[r][c];
+    if(selectedBlock === null) {
+      selectedBlock = block;
+      block.classList.add('selected');
+    } else {
+      if(isAdjacent(selectedBlock, block)) {
+        swapBlocks(selectedBlock, block);
+        selectedBlock.classList.remove('selected');
+        selectedBlock = null;
+        setTimeout(() => {
+          if(!clearMatches()) {
+            // If no matches, swap back
+            swapBlocks(selectedBlock, block);
+          }
+        }, 300);
+      } else {
+        selectedBlock.classList.remove('selected');
+        selectedBlock = block;
+        block.classList.add('selected');
+      }
+    }
+  }
+
+  function isAdjacent(b1, b2) {
+    const r1 = parseInt(b1.dataset.row);
+    const c1 = parseInt(b1.dataset.col);
+    const r2 = parseInt(b2.dataset.row);
+    const c2 = parseInt(b2.dataset.col);
+    return (Math.abs(r1 - r2) + Math.abs(c1 - c2)) === 1;
+  }
+
+  function swapBlocks(b1, b2) {
+    const tempColor = b1.style.backgroundColor;
+    b1.style.backgroundColor = b2.style.backgroundColor;
+    b2.style.backgroundColor = tempColor;
+  }
+
+  function clearMatches() {
+    // Find and clear lines of 3 or more same colored blocks horizontally or vertically
+    let toClear = [];
+    
+    // Check rows
+    for(let r=0; r<rows; r++) {
+      let count = 1;
+      for(let c=1; c<cols; c++) {
+        if(grid[r][c].style.backgroundColor === grid[r][c-1].style.backgroundColor) {
+          count++;
+        } else {
+          if(count >= 3) {
+            for(let i=c-count; i<c; i++) toClear.push(grid[r][i]);
+          }
+          count = 1;
+        }
+      }
+      if(count >= 3) {
+        for(let i=cols-count; i<cols; i++) toClear.push(grid[r][i]);
+      }
+    }
+    // Check columns
+    for(let c=0; c<cols; c++) {
+      let count = 1;
+      for(let r=1; r<rows; r++) {
+        if(grid[r][c].style.backgroundColor === grid[r-1][c].style.backgroundColor) {
+          count++;
+        } else {
+          if(count >= 3) {
+            for(let i=r-count; i<r; i++) toClear.push(grid[i][c]);
+          }
+          count = 1;
+        }
+      }
+      if(count >= 3) {
+        for(let i=rows-count; i<rows; i++) toClear.push(grid[i][c]);
+      }
+    }
+
+    if(toClear.length === 0) return false;
+
+    toClear.forEach(block => {
+      block.style.backgroundColor = 'transparent';
+    });
+    score += toClear.length * 10;
+    scoreDiv.textContent = `Score: ${score}`;
+    
+    applyGravity();
+    return true;
+  }
+
+  function applyGravity() {
+    // Make blocks fall down if there are empty spaces
+    for(let c=0; c<cols; c++) {
+      for(let r=rows-1; r>=0; r--) {
+        if(grid[r][c].style.backgroundColor === 'transparent') {
+          // Look for a non-transparent block above
+          let rr = r - 1;
+          while(rr >= 0 && grid[rr][c].style.backgroundColor === 'transparent') {
+            rr--;
+          }
+          if(rr >= 0) {
+            grid[r][c].style.backgroundColor = grid[rr][c].style.backgroundColor;
+            grid[rr][c].style.backgroundColor = 'transparent';
+          } else {
+            // Top reached, fill new block
+            grid[r][c].style.backgroundColor = randomColor();
+          }
+        }
+      }
+    }
+    // After gravity, check for more matches recursively
+    setTimeout(() => {
+      if(clearMatches()) {
+        // chain reaction
+      }
+    }, 200);
+  }
+
+  function fallNewRow() {
+    // Make all rows fall down one, add new random row on top
+    for(let r=rows-1; r>0; r--) {
+      for(let c=0; c<cols; c++) {
+        grid[r][c].style.backgroundColor = grid[r-1][c].style.backgroundColor;
+      }
+    }
+    // New row on top
+    for(let c=0; c<cols; c++) {
+      grid[0][c].style.backgroundColor = randomColor();
+    }
+  }
+
+  function checkGameOver() {
+    // Game over if any block in bottom row is not transparent (meaning stack reached bottom)
+    for(let c=0; c<cols; c++) {
+      if(grid[rows-1][c].style.backgroundColor !== 'transparent') {
+        return false; // okay, bottom row has blocks
+      }
+    }
+    // But in this game falling down, gameover if top row is blocked (no space for new row)
+    for(let c=0; c<cols; c++) {
+      if(grid[0][c].style.backgroundColor !== 'transparent') {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function startGame() {
+    score = 0;
+    scoreDiv.textContent = `Score: ${score}`;
+    gameOverDiv.style.display = 'none';
+    createGrid();
+    gameRunning = true;
+    if(gameInterval) clearInterval(gameInterval);
+    gameInterval = setInterval(() => {
+      fallNewRow();
+      if(checkGameOver()) {
+        gameOverDiv.style.display = 'block';
+        gameRunning = false;
+        clearInterval(gameInterval);
+      }
+    }, 3500);
+  }
+
+  startBtn.addEventListener('click', () => {
+    startGame();
+  });
+
+  // Initialize grid empty at start
+  createGrid();
+</script>
+
+</body>
+</html>
